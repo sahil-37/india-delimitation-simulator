@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lok Sabha seat simulator</title>
+<meta name="claude:search" content="An interactive simulator for apportioning India's Lok Sabha seats among 36 states and union territories. Set the house size, census or adult (18+) population baseline and formula weights for population, frozen 1971 shares and fertility performance, and watch a live parliament hemicycle, KPI strip, state bar chart and sortable table update. Every control has a plain-language explanation on hover. It works like a delimitation or reapportionment calculator, with presets for the 2026 Bill and pure one-person-one-vote, and CSV export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE work: a policy tool for analysts and journalists, newspaper graphics-desk standard
+   IDEA the Lok Sabha chamber seating plan, its green benches filled by state
+   PICTURE a live hemicycle of N seats in regional wedges, beside the controls that drive it
+   COLOUR Lok Sabha green band, white ground, saffron for controls in use; five validated region hues
+   TYPE Mukta 800 for figures and titles, Mukta 400/600 for text
+   LAYOUT laptop: green band (title, finding, 4 KPIs), then controls left and chamber + chart right; phone: title, chamber, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1712);--ink:light-dark(#13201a,#e8efe9);--mut:light-dark(#53625a,#9fb0a6);--line:light-dark(#dde5e0,#23352b);--panel:light-dark(#f3f7f4,#12211a);--band:light-dark(#0b5d3b,#0d2e20);--band2:light-dark(#0a5134,#0a2519);--sf:#ff9933;--sfd:light-dark(#b85a00,#ffb366);--r0:light-dark(#257de0,#338ced);--r1:light-dark(#f47230,#e76624);--r2:light-dark(#00b894,#00a888);--r3:light-dark(#f2a600,#d28e05);--r4:light-dark(#ee7fac,#e24d8b);--bcur:light-dark(#c4cfc9,#3e4c45);--bfrz:light-dark(#7d978b,#6f8b7f);--bsim:light-dark(#0b6b45,#36c487);--up:light-dark(#0a6b2e,#62d27c);--dn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Mukta,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}
+h2{font-size:24px}
+h3{font-size:18px;letter-spacing:-.01em}
+.top{background:var(--band);color:#fff}
+.top .lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px 40px;align-items:end}
+.finding{font-size:19px;line-height:1.4;margin:0;max-width:62ch;color:#e6f2ea}
+.finding b{color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:24px;background:var(--band2);border-radius:10px;overflow:hidden}
+.kpi{background:color-mix(in srgb,var(--band) 82%,#000);padding:14px 16px}
+.kpi .l{font-size:14px;color:#cfe3d6}
+.kpi .v{font-size:clamp(28px,3.4vw,38px);font-weight:800;line-height:1.1;white-space:nowrap}
+.kpi .d{font-size:14px;color:#cfe3d6}
+.kpi .d b{color:#fff;font-weight:600;white-space:nowrap}
+.sumbar{display:none;position:sticky;top:0;z-index:6;background:var(--band);color:#fff;padding:8px 16px;font-size:14px;gap:14px;flex-wrap:wrap;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+.sumbar b{font-weight:800}
+.work .grid{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);grid-template-areas:"ctl cham" "ctl chart";grid-template-rows:auto 1fr;gap:24px;align-items:start}
+.controls{grid-area:ctl}.chamber{grid-area:cham}.chart{grid-area:chart}.right{display:contents}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.controls{display:grid;gap:22px}
+.ctl>.h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.ctl label,.ctl .lab{font-weight:600}
+.ctl .val{font-weight:800;font-size:22px;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;color:inherit}
+.chip,.seg button,.btn{min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-size:15px;line-height:1.2}
+.chip:hover,.seg button:hover,.btn:hover{border-color:var(--mut)}
+.chip[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip small{display:block;font-size:13px;opacity:.75}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.preset{text-align:left;flex:1 1 calc(50% - 6px)}
+.nq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.nq .chip{padding:6px 4px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sf);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--sf) var(--p,50%),var(--line) var(--p,50%))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--sf)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--sf);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--sfd)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--sf);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--sfd)}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) 3.4em;align-items:center;gap:10px}
+.wrow .lab{font-size:15px}
+.wrow output{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.check{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding-top:10px;cursor:pointer}
+.check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--band);flex:none}
+select{width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.chamber .ch{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;align-items:baseline}
+.chamber .sub{color:var(--mut);font-size:15px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.hemi{aspect-ratio:2/1.08;margin-top:8px}
+#hemi circle{transition:opacity .15s}
+#hemi.hl circle{opacity:.18}
+#hemi.hl circle.on{opacity:1}
+.hemi text{fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.g0{fill:var(--r0)}.g1{fill:var(--r1)}.g2{fill:var(--r2)}.g3{fill:var(--r3)}.g4{fill:var(--r4)}
+.legend{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:6px 22px}
+.legend li{display:flex;gap:8px;align-items:center;font-size:15px;white-space:nowrap}
+.legend i{width:12px;height:12px;border-radius:3px}
+.legend b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend em{font-style:normal;color:var(--mut)}
+.msgs{display:grid;gap:6px;margin-top:12px}
+.msg{font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.msg.ok::before{content:"✓ ";color:var(--up);font-weight:800}
+.msg.warn::before{content:"! ";color:var(--dn);font-weight:800}
+.msg.info::before{content:"i ";color:var(--mut);font-weight:800}
+.chart .ch{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin:12px 0 8px}
+.key span{display:inline-flex;gap:6px;align-items:center}
+.key i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.crow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5em;cursor:pointer;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--line);}
+.crow:focus-visible{outline:3px solid var(--sf)}
+.crow:hover{background:color-mix(in srgb,var(--panel) 60%,var(--line))}
+.crow .cl{font-size:15px;line-height:1.2}
+.crow.me{background:color-mix(in srgb,var(--sf) 14%,transparent)}
+.crow .cd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cb{display:grid;gap:2px}
+.cb i{display:block;height:7px;border-radius:0 4px 4px 0;position:relative;font-style:normal}
+.cb i.sim{height:10px}
+.cb i b{position:absolute;left:100%;top:50%;transform:translateY(-50%);padding-left:6px;font-size:14px;font-weight:800;line-height:1;white-space:nowrap;color:var(--ink)}
+.cgrp{font-size:14px;font-weight:600;color:var(--mut);padding:10px 0 4px}
+.chead2{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5em;gap:10px;font-size:13px;color:var(--mut)}
+.chead2 span:last-child{text-align:right;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.tools input[type=search]{flex:1 1 14em;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.tools select{width:auto;flex:0 1 12em}
+.status{font-size:14px;color:var(--mut)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+th{background:var(--panel);font-weight:600;font-size:14px;position:sticky;top:0}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;min-height:32px}
+th button:focus-visible{outline:3px solid var(--sf)}
+th[aria-sort=ascending] button::after{content:"▲";font-size:10px}
+th[aria-sort=descending] button::after{content:"▼";font-size:10px}
+td:first-child,th:first-child{position:sticky;left:0;background:var(--bg);z-index:1;max-width:14em;overflow:hidden;text-overflow:ellipsis}
+th:first-child{background:var(--panel);z-index:2}
+tfoot td{font-weight:800;background:var(--panel);border-bottom:0}
+tfoot td:first-child{background:var(--panel)}
+td .code{color:var(--mut);font-size:13px;margin-left:6px}
+.notes .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:20px 40px;margin-top:16px}
+.notes p,.notes li{font-size:16px;max-width:70ch}
+.notes ul,.notes ol{padding-left:1.2em;margin:8px 0}
+.notes li{margin-bottom:6px}
+.formula{font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:nowrap;line-height:1.8}
+.intro{margin:10px 0 0;color:#e6f2ea;font-size:16px;max-width:44ch}
+.hq{position:relative;display:inline-grid;place-items:center;width:20px;height:20px;margin-left:6px;padding:0;border:1.5px solid currentColor;border-radius:50%;background:transparent;color:var(--mut);font:800 12px/1 Mukta,system-ui,sans-serif;cursor:help;vertical-align:2px;flex:none}
+.hq::before{content:"";position:absolute;inset:-12px}
+.hq:hover,.hq[aria-expanded=true]{color:var(--ink)}
+.top .hq,.hq-demo{color:#cfe3d6}
+.top .hq:hover{color:#fff}
+.hq-demo{display:inline-grid;place-items:center;width:18px;height:18px;border:1.5px solid currentColor;border-radius:50%;font-size:11px;font-weight:800;vertical-align:2px}
+h2 .hq{vertical-align:4px}
+.help{position:fixed;z-index:30;max-width:min(320px,calc(100vw - 16px));background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:8px;font-size:14px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .12s}
+.help.on{opacity:1}
+.help b{display:block;font-size:15px;margin-bottom:2px}
+.stepper{display:flex;align-items:center;gap:4px}
+.stepper button{width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:22px;font-weight:600;cursor:pointer;line-height:1}
+.stepper input{width:3.6em;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:center;font-weight:800;font-size:22px;-moz-appearance:textfield}
+.stepper input::-webkit-inner-spin-button{-webkit-appearance:none}
+.adv{border-top:1px solid var(--line);padding-top:4px}
+.adv summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none}
+.adv summary::-webkit-details-marker{display:none}
+.adv summary::after{content:"+";font-size:22px;font-weight:600;color:var(--mut)}
+.adv[open] summary::after{content:"−"}
+.adv summary .note{margin:0;flex:1;text-align:right}
+.adv .inner{display:grid;gap:22px;padding-top:12px}
+.find{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.find label{font-weight:600;font-size:15px}
+.find select{width:auto;flex:1 1 12em;max-width:20em}
+.mine-card{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg);border:2px solid var(--sf);font-size:16px}
+.mine-card:empty{display:none}
+#hemi.sel circle{opacity:.2}
+#hemi.sel circle.me{opacity:1}
+.legcap{font-size:13px;color:var(--mut);margin:10px 0 0}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:8px;font-size:14px;line-height:1.35;max-width:260px;opacity:0;transition:opacity .1s}
+.tip.on{opacity:1}
+.tip b{font-size:16px}
+footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.work .grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"cham" "ctl" "chart";grid-template-rows:auto}.sumbar{display:flex}.top .lead{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){h1{font-size:30px}.intro{font-size:15px}.finding{font-size:15px!important}.intro .hint{display:none}.kpi{padding:10px 12px}.kpi .v{font-size:26px}.kpi .d{font-size:13px}.kpis{margin-top:16px}.sumbar{flex-wrap:nowrap;gap:12px;font-size:13px;overflow:hidden}.top{padding-bottom:20px}table{font-size:13px}th,td{padding:6px 6px}.crow,.chead2{grid-template-columns:3.2em minmax(0,1fr) 5.2em}.crow .cl .full{display:none}.finding{font-size:17px}.panel{padding:14px}}
+@media(min-width:601px){.crow .cl .short{display:none}}
+@media(max-width:420px){.sumbar span:nth-child(4){display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div class="lead">
+      <div>
+        <h1>Lok Sabha seat simulator</h1>
+        <p class="intro">Choose how many MPs India should have and how to share them among the states, then see who gains and who loses. <span class="hint">Hover over or tap any <span class="hq-demo">?</span> for a plain explanation.</span></p>
+      </div>
+      <p class="finding" id="finding">Sharing seats among 36 states and union territories.</p>
+    </div>
+    <div class="kpis" id="kpis" aria-live="polite"></div>
+  </div>
+</header>
+<div class="sumbar" id="sumbar" aria-hidden="true"></div>
+
+<main>
+<section class="band work">
+  <div class="wrap grid">
+    <aside class="panel controls" aria-label="Simulation controls">
+      <div class="ctl">
+        <div class="h"><span><label for="n">Total seats (MPs)</label><button type="button" class="hq" data-h="house" aria-label="Explain: Total seats">?</button></span><span class="stepper"><button type="button" data-step="-1" aria-label="One seat fewer">−</button><input type="number" id="nNum" min="543" max="1000" inputmode="numeric" aria-label="Total seats"><button type="button" data-step="1" aria-label="One seat more">+</button></span></div>
+        <input type="range" id="n" min="543" max="1000" step="1" value="824">
+        <div class="chips nq" id="nQuick"></div>
+        <p class="note" id="nNote"></p>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">Start from a proposal</span><button type="button" class="hq" data-h="presets" aria-label="Explain: Proposals">?</button></span></div>
+        <div class="chips" id="presets"></div>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">Can a state lose seats?</span><button type="button" class="hq" data-h="model" aria-label="Explain: Can a state lose seats">?</button></span></div>
+        <div class="seg" id="model" role="group" aria-label="Can a state lose seats"></div>
+        <p class="note" id="modelNote"></p>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">What should decide seats?</span><button type="button" class="hq" data-h="weights" aria-label="Explain: What decides seats">?</button></span><span class="note" id="wSum" style="margin:0"></span></div>
+        <div class="wrow"><span><label class="lab" for="w0">Population today</label><button type="button" class="hq" data-h="w0" aria-label="Explain: Population today">?</button></span><output id="w0o" for="w0"></output></div>
+        <input type="range" id="w0" min="0" max="100" step="1">
+        <div class="wrow"><span><label class="lab" for="w1" id="w1lab">Today’s balance between states</label><button type="button" class="hq" data-h="w1" aria-label="Explain: Today’s balance">?</button></span><output id="w1o" for="w1"></output></div>
+        <input type="range" id="w1" min="0" max="100" step="1">
+        <div class="wrow"><span><label class="lab" for="w2">Reward for lower birth rates</label><button type="button" class="hq" data-h="w2" aria-label="Explain: Reward for lower birth rates">?</button></span><output id="w2o" for="w2"></output></div>
+        <input type="range" id="w2" min="0" max="100" step="1">
+        <div class="check"><input type="checkbox" id="lock"><span><label for="lock">Keep the total at 100%</label><button type="button" class="hq" data-h="lock" aria-label="Explain: Keep the total at 100%">?</button><br><span class="note" style="margin:0">Raising one slider lowers the other two to make room.</span></span></div>
+      </div>
+      <details class="adv" id="adv">
+        <summary><span class="lab">More settings</span><span class="note" id="advSum"></span></summary>
+        <div class="inner">
+      <div class="ctl">
+        <div class="wrow"><span><label class="lab" for="alpha">Big-state dampener (α)</label><button type="button" class="hq" data-h="alpha" aria-label="Explain: Big-state dampener">?</button></span><output id="alphaO" for="alpha"></output></div>
+        <input type="range" id="alpha" min="50" max="100" step="5">
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">Which population count?</span><button type="button" class="hq" data-h="census" aria-label="Explain: Which population count">?</button></span></div>
+        <div class="seg" id="census" role="group" aria-label="Which population count"></div>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">Which fertility data?</span><button type="button" class="hq" data-h="tfr" aria-label="Explain: Which fertility data">?</button></span></div>
+        <div class="seg" id="tfr" role="group" aria-label="Which fertility data"></div>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><span class="lab">How to measure today’s balance</span><button type="button" class="hq" data-h="basis" aria-label="Explain: How to measure today’s balance">?</button></span></div>
+        <div class="seg" id="basis" role="group" aria-label="How to measure today’s balance"></div>
+        <p class="note" id="basisNote"></p>
+      </div>
+      <div class="ctl">
+        <div class="h"><span><label for="method">How to round to whole seats</label><button type="button" class="hq" data-h="method" aria-label="Explain: Rounding">?</button></span></div>
+        <select id="method">
+          <option value="web">Webster: even-handed (default)</option>
+          <option value="hh">Huntington–Hill: the US method</option>
+          <option value="ham">Hamilton: simple, but can misbehave</option>
+        </select>
+        <div class="check"><input type="checkbox" id="floor"><span><label for="floor">Protect small states</label><button type="button" class="hq" data-h="floor" aria-label="Explain: Protect small states">?</button><br><span class="note" style="margin:0" id="floorNote"></span></span></div>
+      </div>
+        </div>
+      </details>
+      <div><button class="btn" id="reset" type="button">Reset to defaults</button></div>
+    </aside>
+
+    <div class="right">
+      <div class="panel chamber">
+        <div class="ch">
+          <h2><span id="chTitle">Simulated chamber</span><button type="button" class="hq" data-h="chamber" aria-label="Explain: The chamber">?</button></h2>
+          <span class="sub" id="chSub"></span>
+        </div>
+        <div class="find"><label for="mine">Find a state</label><select id="mine"></select></div>
+        <div class="fig hemi" id="hemiBox"><svg id="hemi" role="img" aria-label="Hemicycle of simulated seats by region"></svg></div>
+        <ul class="legend" id="legend"></ul>
+        <p class="legcap" id="legcap"></p>
+        <div class="mine-card" id="mineCard" aria-live="polite"></div>
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+      </div>
+
+      <div class="panel chart">
+        <div class="ch">
+          <h2>Seats by state</h2>
+          <div class="seg" id="view" role="group" aria-label="Chart view" style="flex:0 1 26em"></div>
+        </div>
+        <div class="key">
+          <span><i style="background:var(--bcur)"></i>Today (543)</span>
+          <span><i style="background:var(--bfrz)"></i>Equal growth to <span id="keyN">824</span><button type="button" class="hq" data-h="freeze" aria-label="Explain: Equal growth">?</button></span>
+          <span><i style="background:var(--bsim)"></i>Your formula</span>
+        </div>
+        <div class="chead2"><span></span><span>Seats</span><span>vs equal<button type="button" class="hq" data-h="vsFreeze" aria-label="Explain: versus equal growth">?</button></span></div>
+        <div id="bars"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="table-sec">
+  <div class="wrap">
+    <h2>All 36 states and union territories</h2>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Search by name or code (e.g. TN)" aria-label="Search states">
+      <select id="reg" aria-label="Filter by region"></select>
+      <button class="btn" id="dl" type="button" hidden>Download CSV</button>
+      <button class="btn" id="cp" type="button">Copy CSV</button>
+      <span class="status" id="st" role="status"></span>
+    </div>
+    <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+</section>
+
+<section class="band notes" id="method-notes">
+  <div class="wrap">
+    <h2>How the engine works</h2>
+    <div class="cols">
+      <div>
+        <h3>Formula</h3>
+        <p>Each entity gets a composite share, and the selected method turns shares into whole seats for a house of N.</p>
+        <div class="formula">q<sub>i</sub> = w₁·P<sub>i,latest</sub><sup>α</sup>/ΣP<sup>α</sup> + w₂·F<sub>i</sub>/ΣF + w₃·D<sub>i</sub>/ΣD<br>D<sub>i</sub> = P<sub>i,1971</sub> × TFR<sub>national</sub> / TFR<sub>i</sub><br>S<sub>i</sub> ≥ m<sub>i</sub>, ΣS<sub>i</sub> = N</div>
+        <p class="note">F is current seats (default) or 1971 population. m<sub>i</sub> is current seats for floor-eligible entities when the floor is on, otherwise 1. The national TFR benchmark (2.40 or 2.00) multiplies every D<sub>i</sub> equally, so it cancels in D's share. The fertility toggle changes the result only through which state TFR series it selects.</p>
+        <h3 style="margin-top:18px">Alternative models</h3>
+        <ul>
+          <li><b>No-loss increment:</b> S<sub>i</sub> = S<sub>i,543</sub> + share of the N − 543 new seats by q<sub>i</sub>. At 824 on pure 2011 population, Bihar gets 64 and Tamil Nadu 56 (66 and 54 on 2026 projections).</li>
+          <li><b>Degressive proportionality:</b> α &lt; 1 raises population to a power before taking shares, a principle the European Parliament also follows (degressive proportionality). At α = 0.75 on 2011, Uttar Pradesh gets 101 (136 when linear), Bihar 62 and Tamil Nadu 47.</li>
+          <li><b>Adult (18+) population:</b> w₁ counts residents aged 18 and over, so each MP represents an equal number of adults. States that stabilised fertility early have older populations (Kerala 71.8% adults, Tamil Nadu 71.3%) than Bihar (54.2%) or Uttar Pradesh (56.9%). At 824 seats with Webster, Bihar gets 60 and Tamil Nadu 55. The five southern states get 188 seats, 17 more than under total population, and Uttar Pradesh 122, 14 fewer.</li>
+        </ul>
+        <h3 style="margin-top:18px">Groupings</h3>
+        <ul>
+          <li><b>5 southern states:</b> Tamil Nadu, Karnataka, Andhra Pradesh, Kerala, Telangana.</li>
+          <li><b>Hindi heartland (10):</b> Uttar Pradesh, Bihar, Madhya Pradesh, Rajasthan, Jharkhand, Chhattisgarh, Haryana, Uttarakhand, Himachal Pradesh, Delhi.</li>
+          <li><b>Vote disparity index:</b> highest ÷ lowest population per seat among the 18 states with 10 or more current seats, on the selected baseline.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Decisions taken from the spec review</h3>
+        <ol>
+          <li><b>Frozen share.</b> w₂ uses each entity's current seat share by default. With Huntington–Hill or Webster at 824, the "2026 Bill" preset then matches the Bill's schedule (⌈1.5 × current⌉) for all 36 rows. Raw 1971 population is still offered, but it does not reproduce the Bill.</li>
+          <li><b>Floor as a minimum, not a bonus.</b> S<sub>i</sub> = max(B<sub>i</sub>, proportional), and the other entities share the remaining seats. B<sub>i</sub> is current seats.</li>
+          <li><b>House-monotone default.</b> Webster / Sainte-Laguë is the default: it is unbiased between large and small states, and adding a seat never takes one away. Huntington–Hill, used for the US House, is also offered. Hamilton stays for comparison, and the page flags any Alabama paradox it hits.</li>
+          <li><b>Constitutional cap.</b> The 2026 amendment, passed by Parliament in December 2026, caps the house at 850 (815 from states, 35 from UTs). Because it changes how states are represented in Parliament, it needs ratification by at least half the state legislatures before it takes effect. Sizes above 850 are labelled hypothetical.</li>
+          <li><b>Preset name.</b> "15th Finance Commission style" is renamed "FC-inspired": the 15th FC never used 1971 population.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Data and caveats</h3>
+        <ul>
+          <li>Seats: Delimitation Order 2008, the J&amp;K (2022) and Assam (2023) orders, and the Delimitation (Second) Bill, 2026 schedule.</li>
+          <li>1971, 2001 and 2011 populations: Census of India, reconstructed to current boundaries.</li>
+          <li>Adults (18+): Census 2011 Table C-13 (single-year age), summed from age 18 to 100+. Telangana is undivided Andhra Pradesh's districts 01–10, and Ladakh is Leh plus Kargil, so both match current boundaries. "Age not stated" (0.37% nationally) is shared pro rata. Each row's total matches the 2011 column exactly. See c13_adult_population.py.</li>
+          <li>2026 projections are rounded and not yet cited to a specific table. Dadra &amp; Nagar Haveli and Daman &amp; Diu (1.45M, up from 0.59M in 2011) looks high.</li>
+          <li>SRS 2011 does not publish TFR for Telangana (not yet a state), most northeastern states or the UTs. Treat those values as imputed.</li>
+          <li>Uttar Pradesh’s SRS 2011 fertility rate (3.3 here) could not be confirmed against the original SRS report. Published reproductions disagree.</li>
+          <li>The population-weighted mean of the SRS 2011 column is 2.47, not 2.40. Because the benchmark cancels, this does not affect results.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="band"><div class="wrap">Source dataset: india_lok_sabha_delimitation_source_dataset.csv (36 rows). Every recalculation runs in your browser.</div></footer>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="help" id="help" role="tooltip"></div>
+
+<script>
+{
+const RAW=[
+["Uttar Pradesh","UP","S","North/Central",80,63,17,0,120,83849905,166197921,199812341,241066874,3.3,2.4,0,113779145],
+["Maharashtra","MH","S","West",48,39,5,4,72,50412235,96878627,112374333,129360000,1.8,1.7,0,76131386],
+["West Bengal","WB","S","East",42,30,10,2,63,44312011,80176197,91276115,100600000,1.7,1.6,0,61239708],
+["Bihar","BR","S","East",40,34,6,0,60,42126236,82998509,104099452,132000000,3.6,3.0,0,56411543],
+["Tamil Nadu","TN","S","South",39,32,7,0,59,41199168,62405679,72147030,77500000,1.7,1.8,0,51466129],
+["Madhya Pradesh","MP","S","North/Central",29,19,4,6,44,30016625,60348023,72626809,89500000,3.1,2.0,0,43834041],
+["Karnataka","KA","S","South",28,21,5,2,42,29299014,52850562,61095297,68800000,1.9,1.7,0,41732567],
+["Gujarat","GJ","S","West",26,20,2,4,39,26697475,50671017,60439692,73800000,2.4,1.9,0,39440139],
+["Andhra Pradesh","AP","S","South",25,20,4,1,38,27684813,45222736,49386799,53700000,1.8,1.7,0,34190074],
+["Rajasthan","RJ","S","North/Central",25,18,4,3,38,25765806,56507188,68548437,83600000,3.0,2.0,0,40300560],
+["Odisha","OD","S","East",21,13,3,5,32,21944615,36804660,41974218,47100000,2.2,1.8,0,27520075],
+["Kerala","KL","S","South",20,18,2,0,30,21347375,31841374,33406061,36200000,1.8,1.8,0,23991184],
+["Telangana","TG","S","South",17,12,3,2,26,15817895,30987271,35193978,38600000,1.8,1.8,0,23658251],
+["Assam","AS","S","Northeast",14,11,1,2,21,14625152,26655528,31205576,36800000,2.4,1.9,0,19120565],
+["Jharkhand","JH","S","East",14,8,1,5,21,14227133,26945829,32988134,40900000,2.9,2.3,0,19102838],
+["Punjab","PB","S","North/Central",13,9,4,0,20,13551060,24358999,27743338,31300000,1.8,1.6,0,18990477],
+["Chhattisgarh","CG","S","North/Central",11,6,1,4,17,11637494,20833803,25545198,31200000,2.7,1.8,0,15787932],
+["Haryana","HR","S","North/Central",10,8,2,0,15,10036808,21144564,25351462,31300000,2.3,1.9,0,16220395],
+["Delhi (NCT)","DL","UT","North/Central",7,6,1,0,11,4065698,13850507,16787941,22400000,1.8,1.6,0,11245249],
+["Jammu & Kashmir","JK","UT","North/Central",5,5,0,0,8,4511341,9907161,12267013,13900000,1.9,1.4,0,7349530],
+["Uttarakhand","UK","S","North/Central",5,4,1,0,8,4491239,8489349,10086292,12000000,2.1,1.9,0,6279914],
+["Himachal Pradesh","HP","S","North/Central",4,3,1,0,6,3460434,6077900,6864602,7600000,1.8,1.7,0,4707651],
+["Tripura","TR","S","Northeast",2,1,0,1,3,1556342,3199203,3673917,4250000,1.7,1.7,1,2445370],
+["Manipur","MN","S","Northeast",2,1,0,1,3,1072753,2293896,2855794,3300000,2.2,2.2,1,1819443],
+["Meghalaya","ML","S","Northeast",2,0,0,2,3,1011699,2318822,2966889,3450000,2.9,2.9,1,1584035],
+["Goa","GA","S","West",2,2,0,0,3,795120,1347668,1458545,1600000,1.5,1.3,1,1075899],
+["Arunachal Pradesh","AR","S","Northeast",2,2,0,0,3,467511,1097968,1383727,1600000,2.1,1.8,1,793527],
+["Dadra & Nagar Haveli and Daman & Diu","DH","UT","West",2,1,0,1,3,136842,378694,586956,1450000,2.3,1.8,1,394587],
+["Nagaland","NL","S","Northeast",1,1,0,0,2,516449,1990036,1978502,2300000,1.8,1.7,1,1157584],
+["Puducherry","PY","UT","South",1,1,0,0,2,471707,974345,1247953,1750000,1.6,1.5,1,889336],
+["Mizoram","MZ","S","Northeast",1,0,0,1,2,332390,888573,1097206,1280000,2.0,1.9,1,674668],
+["Chandigarh","CH","UT","North/Central",1,1,0,0,2,257251,900635,1055450,1280000,1.6,1.4,1,731224],
+["Sikkim","SK","S","Northeast",1,1,0,0,2,209843,540851,610577,710000,1.5,1.1,1,404348],
+["Andaman & Nicobar Islands","AN","UT","South",1,1,0,0,2,115133,356152,380581,410000,1.5,1.3,1,268163],
+["Ladakh","LA","UT","North/Central",1,1,0,0,2,105291,236539,274289,310000,1.6,1.3,1,189392],
+["Lakshadweep","LD","UT","South",1,0,0,1,2,31810,60650,64473,70000,1.6,1.4,1,44536]];
+const R=RAW.map(a=>({name:a[0],code:a[1],type:a[2],region:a[3],cur:a[4],gen:a[5],sc:a[6],st:a[7],bill:a[8],p71:a[9],p01:a[10],p11:a[11],p26:a[12],t11:a[13],t5:a[14],small:!!a[15],a11:a[16]}));
+const REG=['South','West','North/Central','East','Northeast'];
+const SOUTH=['TN','KA','AP','KL','TG'], HEART=['UP','BR','MP','RJ','JH','CG','HR','UK','HP','DL'];
+const CENSUS={p01:'2001 Census',p11:'2011 Census',p26:'2026 projection',a11:'2011 adults (18+)'};
+const adultMode=()=>S.census==='a11';
+const TFR={t11:['SRS 2011',2.4],t5:['NFHS-5',2.0]};
+const METHOD={hh:'Huntington–Hill',web:'Webster',ham:'Hamilton'};
+const PRESETS=[{id:'bill',name:'2026 Bill',sub:'Every state +50%',w:[0,100,0],n:824},{id:'hyb',name:'Balanced hybrid',sub:'A mix of all three',w:[50,35,15]},{id:'pop',name:'Pure population',sub:'One person, one vote',w:[100,0,0]},{id:'fc',name:'FC-inspired',sub:'Big fertility reward',w:[45,15,40]},{id:'dem',name:'Demographic reward heavy',sub:'Fertility reward first',w:[35,25,40]},{id:'inc',name:'No-loss increment',sub:'Nobody loses seats',w:[100,0,0],model:'inc'},{id:'deg',name:'Degressive',sub:'Big states dampened',w:[100,0,0],alpha:.75},{id:'adult',name:'Adult population',sub:'Counts adults (18+)',w:[100,0,0],census:'a11'}];
+const QUICK=[[543,'Today'],[824,'2026 Bill'],[888,'Chamber'],[1000,'Hypothetical']];
+const DEF={mine:'',adv:false,n:824,w:[50,35,15],census:'p11',tfr:'t5',basis:'seats',model:'pool',alpha:1,method:'web',floor:true,lock:true,view:'top',sort:{k:'sim',d:-1}};
+const KEY='lsSeatSim.v2';
+const HELP={
+house:['Total seats','How many MPs sit in the Lok Sabha. Today there are 543. The 2026 Bill raises this to 824. More seats means each MP represents fewer people. Type a number or use − and +.'],
+presets:['Proposals','Ready-made recipes. Each one sets the sliders below to match a well-known idea, so you can compare them in one click.'],
+model:['Can a state lose seats?','“Share all seats again” deals out every seat from scratch, so a state can end up with fewer than today. “Keep today’s seats” lets every state keep what it has, and only the new seats are dealt out by the formula.'],
+weights:['What decides seats','The formula mixes three ideas of fairness. Each slider sets how much one idea counts. At 100% that idea decides everything. Settings like 50 / 35 / 15 blend them.'],
+w0:['Population today','Seats follow how many people live in each state now: one person, one vote. Bigger and faster-growing states gain.'],
+alpha:['Big-state dampener','Softens the population rule. At 1.00, twice the people means twice the seats. Below 1, a big state still gets more seats, but less than double, which protects smaller states. The European Parliament follows a similar idea, called degressive proportionality.'],
+w1:['Today’s balance','Seats follow each state’s share today, which goes back to the 1971 Census. This keeps the current balance between states, as the 2026 Bill does.'],
+w2:['Reward for lower birth rates','Rewards states where families have fewer children, measured by the fertility rate: the average number of children per woman. States that brought it down early, like Kerala and Tamil Nadu, gain seats here.'],
+lock:['Keep the total at 100%','Keeps the three sliders adding up to 100%. Raise one and the other two shrink to make room. Turn it off to set each freely; the page then scales them to 100% for you.'],
+census:['Which population count','Which head count “Population today” uses: the 2001 or 2011 Census, an estimate for 2026, or only adults (18 and over) from the 2011 Census, roughly the voting-age population.'],
+tfr:['Which fertility data','The fertility rate is the average number of children per woman. About 2.1 keeps a population steady. Choose 2011 figures from the government’s Sample Registration System, or 2019–21 figures from the National Family Health Survey (NFHS-5).'],
+basis:['How to measure today’s balance','“Seats today” uses the seats each state actually has now. “1971 Census” uses raw 1971 head counts, which differ slightly from today’s seats, so it does not match the 2026 Bill exactly.'],
+method:['Rounding to whole seats','A state can’t have 41.6 MPs, so fractions must be rounded. Webster treats big and small states alike. Huntington–Hill, used in the USA, slightly favours small states. Hamilton is simple, but adding one seat to the house can make a state lose one.'],
+floor:['Protect small states','States and UTs with under 6 million people (14 of them) never fall below the seats they have today, whatever the formula says.'],
+kSouth:['5 southern states','Share of all seats held by Tamil Nadu, Karnataka, Andhra Pradesh, Kerala and Telangana, and how it compares with today. The “South” region in the chamber also includes Puducherry, Lakshadweep and the Andaman & Nicobar Islands.'],
+kHeart:['Hindi heartland’s share','Share held by Uttar Pradesh, Bihar, Madhya Pradesh, Rajasthan, Jharkhand, Chhattisgarh, Haryana, Uttarakhand, Himachal Pradesh and Delhi.'],
+kPpm:['People per MP','How many people one MP represents on average. Lower means each MP speaks for fewer people.'],
+kVdi:['Vote inequality','Compares the most and least crowded big states (the 18 with 10 or more seats today). 1.00× means a vote counts the same everywhere. 1.64× means one MP represents 64% more people than another.'],
+chamber:['The chamber','Each dot is one MP, coloured by region. Hover over a dot, or pick a state below, to see where it sits. A majority is more than half of all MPs: what a party or alliance needs to form a government.'],
+moved:['Seats that move','Seats that land in a different state than they would if every state simply grew by the same percentage.'],
+freeze:['Equal growth','What each state would get if every state grew by the same percentage, so today’s balance stays the same. This is what the 2026 Bill does.'],
+vsFreeze:['Versus equal growth','Seats a state gains (+) or loses (−) under your formula, compared with every state growing by the same percentage.'],
+q543:['543 seats','Today’s Lok Sabha. Each state’s seats were fixed on the 1971 Census and have been frozen since 1976.'],q824:['824 seats','The size set by the Delimitation (Second) Bill, 2026: every state’s seats up by 50%.'],q888:['888 seats','How many seats the Lok Sabha chamber in the new Parliament building holds.'],q1000:['1000 seats','Above the 850-seat cap in the 2026 constitutional amendment, so purely hypothetical.'],
+p_bill:['2026 Bill (0 / 100 / 0)','Every state’s seats go up by 50%, so today’s balance between states stays the same.'],
+p_hyb:['Balanced hybrid (50 / 35 / 15)','A compromise: half by population today, about a third by today’s balance, and a small reward for lower birth rates.'],
+p_pop:['Pure population (100 / 0 / 0)','Seats strictly by population today: one person, one vote. Fast-growing northern states gain most.'],
+p_fc:['FC-inspired (45 / 15 / 40)','Borrows the Finance Commission’s idea of mixing several criteria when sharing money among states. The weights here are illustrative: the 15th Finance Commission gave demographic performance 12.5%, not 40%.'],
+p_dem:['Demographic reward heavy (35 / 25 / 40)','Gives the most weight to rewarding states that brought birth rates down.'],
+p_inc:['No-loss increment','No state loses anything. Everyone keeps today’s seats, and only the new seats are shared by population.'],
+p_deg:['Degressive (α = 0.75)','Population counts, but with diminishing returns, so very large states gain less. The European Parliament uses a similar principle.'],
+p_adult:['Adult population','Seats by number of adults (18+), roughly the voting-age population. States with older populations, mostly in the south, gain.'],
+c_name:['State / UT','The state or union territory and its short code.'],c_region:['Region','Broad geographic region, used for colours in the chamber.'],c_cur:['Today','Seats this state has today (543 in total).'],c_bill:['Bill 2026','Seats under the 2026 Bill (824 in total).'],c_fz:['Equal growth','Seats if every state grew by the same percentage to reach the chosen total.'],c_sim:['Your formula','Seats under the settings you chose.'],c_dc:['Change vs today','Seats gained (+) or lost (−) compared with today.'],c_df:['Versus equal growth','Seats gained (+) or lost (−) compared with every state growing by the same percentage.'],c_pop:['Population','People counted under the population choice above.'],c_ppm:['People per MP','How many people each of this state’s MPs represents. Lower means better represented.'],c_sh:['Share of seats','This state’s share of all seats in the house.']
+};
+const hq=(k)=>`<button type="button" class="hq" data-h="${k}" aria-label="Explain: ${esc(HELP[k][0])}">?</button>`;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n.toLocaleString('en-IN');
+const fM=x=>x>=1e6?(x/1e6).toFixed(x>=1e7?1:2)+'M':Math.round(x/1e3)+'K';
+const pct=(x,d=1)=>(x*100).toFixed(d)+'%';
+const sg=(x,d=0)=>x>0?'+'+x.toFixed(d):x<0?'−'+Math.abs(x).toFixed(d):'0';
+const cls=x=>x>0?'pos':x<0?'neg':'';
+let S;
+try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=Object.assign({},DEF)}
+if(!Array.isArray(S.w)||S.w.length!==3)S.w=DEF.w.slice();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- engine ---------- */
+function shares(){
+  const P=R.map(r=>r[S.census]**S.alpha), sP=sum(P);
+  const F=R.map(r=>S.basis==='seats'?r.cur:r.p71), sF=sum(F);
+  const tn=TFR[S.tfr][1], Dv=R.map(r=>r.p71*tn/r[S.tfr]), sD=sum(Dv);
+  let [a,b,c]=S.w, t=a+b+c;
+  if(t<=0){a=0;b=1;c=0;t=1}
+  return R.map((r,i)=>(a*P[i]/sP+b*F[i]/sF+c*Dv[i]/sD)/t);
+}
+const mins=()=>R.map(r=>S.floor&&r.small?r.cur:1);
+function apportion(q,N,method,mn){
+  const s=mn.slice();
+  if(method==='ham'){
+    const fixed=q.map(()=>false);
+    for(let it=0;it<50;it++){
+      const free=q.map((_,i)=>i).filter(i=>!fixed[i]);
+      const Nf=N-sum(mn.filter((_,i)=>fixed[i])), qs=sum(free.map(i=>q[i]));
+      const quota=free.map(i=>q[i]/qs*Nf), base=quota.map(Math.floor);
+      const order=free.map((_,k)=>k).sort((x,y)=>(quota[y]-base[y])-(quota[x]-base[x]));
+      const rem=Nf-sum(base);
+      for(let k=0;k<rem;k++)base[order[k]]++;
+      let viol=false;
+      free.forEach((i,k)=>{if(base[k]<mn[i]){fixed[i]=true;viol=true}});
+      if(!viol){free.forEach((i,k)=>s[i]=base[k]);return s}
+    }
+    return s;
+  }
+  const dv=method==='web'?k=>k+.5:k=>Math.sqrt(k*(k+1));
+  for(let left=N-sum(s);left>0;left--){
+    let bi=0,bv=-1;
+    for(let i=0;i<q.length;i++){const v=q[i]/dv(s[i]);if(v>bv){bv=v;bi=i}}
+    s[bi]++;
+  }
+  return s;
+}
+function allocate(q,N){
+  if(S.model==='inc'){const ex=apportion(q,N-543,S.method==='hh'?'web':S.method,R.map(()=>0));return ex.map((x,i)=>x+R[i].cur)}
+  return apportion(q,N,S.method,mins());
+}
+function compute(){
+  const q=shares(), mn=mins(), N=S.n;
+  const sim=allocate(q,N);
+  const fz=apportion(R.map(r=>r.cur),N,S.method,mn);
+  let losers=[];
+  if(S.method==='ham'&&N>543){const prev=allocate(q,N-1);losers=R.filter((r,i)=>sim[i]<prev[i]).map(r=>r.name)}
+  const P=R.map(r=>r[S.census]);
+  return {q,sim,fz,P,losers,N};
+}
+function groupShare(seats,codes){return sum(R.map((r,i)=>codes.includes(r.code)?seats[i]:0))}
+function vdi(seats,P){
+  let mx=-1,mn=Infinity,a='',b='';
+  R.forEach((r,i)=>{if(r.cur<10)return;const v=P[i]/seats[i];if(v>mx){mx=v;a=r.name}if(v<mn){mn=v;b=r.name}});
+  return {v:mx/mn,hi:a,lo:b};
+}
+
+/* ---------- controls ---------- */
+const segs={census:[['p01','2001'],['p11','2011'],['p26','2026 proj.'],['a11','Adults 18+ (2011)']],tfr:[['t11','2011 (SRS)'],['t5','2019–21 (NFHS-5)']],basis:[['seats','Seats today'],['p71','1971 Census']],model:[['pool','Share all seats again'],['inc','Keep today’s seats']],view:[['top','Top 12'],['ns','North vs South'],['mov','Biggest movers']]};
+for(const k in segs)$(k).innerHTML=segs[k].map(([v,l])=>`<button type="button" data-k="${k}" data-v="${v}">${esc(l)}</button>`).join('');
+$('nQuick').innerHTML=QUICK.map(([n,l])=>`<button type="button" class="chip" data-n="${n}" data-h="q${n}">${n}<small>${l}</small></button>`).join('');
+$('presets').innerHTML=PRESETS.map(p=>`<button type="button" class="chip preset" data-p="${p.id}" data-h="p_${p.id}">${esc(p.name)}<small>${esc(p.sub)}</small></button>`).join('');
+$('reg').innerHTML='<option value="">All regions</option>'+REG.map(r=>`<option>${esc(r)}</option>`).join('');
+
+function setW(i,v){
+  if(!S.lock){S.w[i]=v;return}
+  const o=[0,1,2].filter(j=>j!==i), rest=100-v, so=S.w[o[0]]+S.w[o[1]];
+  S.w[i]=v;
+  if(so<=0){S.w[o[0]]=rest/2;S.w[o[1]]=rest/2}
+  else{S.w[o[0]]=rest*S.w[o[0]]/so;S.w[o[1]]=rest*S.w[o[1]]/so}
+}
+function syncControls(){
+  const n=$('n');n.value=S.n;n.style.setProperty('--p',((S.n-543)/(457)*100)+'%');
+  if(document.activeElement!==$('nNum'))$('nNum').value=S.n;
+  $('nNote').textContent=S.n>850?'Above the 850-seat cap in the 2026 amendment: hypothetical.':S.n===543?'Today’s Lok Sabha, based on the 1971 Census.':`${S.n-543} new seats. Within the 850-seat cap passed by Parliament in 2026, which still needs ratification by half the states.`;
+  document.querySelectorAll('#nQuick button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===S.n));
+  const tw=sum(S.w);
+  S.w.forEach((w,i)=>{const el=$('w'+i);el.value=Math.round(w);el.style.setProperty('--p',w+'%');$('w'+i+'o').textContent=Math.round(tw?w/tw*100:0)+'%'});
+  $('wSum').textContent=S.lock?'Total 100%':`Total ${Math.round(tw)}%${Math.round(tw)!==100?', scaled to 100%':''}`;
+  $('alpha').value=Math.round(S.alpha*100);$('alpha').style.setProperty('--p',((S.alpha-.5)/.5*100)+'%');
+  $('alphaO').textContent=S.alpha.toFixed(2);
+  $('modelNote').textContent=S.model==='inc'?`No. Every state keeps today’s seats; only the ${S.n-543} new seats follow the formula.`:'Yes. All seats are dealt out again by the formula, so a state can end up below today.';
+  $('advSum').textContent=[{p01:'2001 Census',p11:'2011 Census',p26:'2026 estimate',a11:'Adults 18+'}[S.census],{t11:'SRS 2011',t5:'NFHS-5'}[S.tfr],METHOD[S.method],S.floor&&S.model==='pool'?'small states protected':'',S.alpha<1?'α '+S.alpha.toFixed(2):'',S.basis==='p71'?'1971 balance':''].filter(Boolean).join(' · ');
+  $('adv').open=!!S.adv;$('mine').value=S.mine;
+  $('lock').checked=S.lock;$('floor').checked=S.floor;$('floor').disabled=S.model==='inc';$('method').value=S.method;
+  $('floorNote').textContent=S.model==='inc'?'Not needed: no state can lose seats in this mode.':'The 14 states and UTs under 6 million people keep at least today’s seats. Everyone gets at least 1.';
+  $('w1lab').textContent=S.basis==='seats'?'Today’s balance between states':'Balance as of the 1971 Census';
+  $('basisNote').textContent=S.basis==='seats'?'Uses the seats each state has now. Matches the 2026 Bill.':'Uses 1971 head counts, which differ slightly from today’s seats.';
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',S[b.dataset.k]===b.dataset.v));
+  const r=S.w.map(w=>Math.round(tw?w/tw*100:0));
+  let hit=PRESETS.filter(p=>p.w.every((v,i)=>v===r[i])&&(!p.n||p.n===S.n)&&(p.model||'pool')===S.model&&(p.alpha||1)===S.alpha&&(!p.census||p.census===S.census));
+  if(hit.some(p=>p.census))hit=hit.filter(p=>p.census);
+  document.querySelectorAll('#presets button').forEach(b=>b.setAttribute('aria-pressed',hit.some(p=>p.id===b.dataset.p)));
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k){S[b.dataset.k]=b.dataset.v;update();return}
+  if(b.dataset.n){S.n=+b.dataset.n;update();return}
+  if(b.dataset.step){S.n=Math.min(1000,Math.max(543,S.n+ +b.dataset.step));update();return}
+  if(b.dataset.p){const p=PRESETS.find(x=>x.id===b.dataset.p);S.w=p.w.slice();S.model=p.model||'pool';S.alpha=p.alpha||1;if(p.census)S.census=p.census;else if(S.census==='a11')S.census='p11';if(p.n){S.n=p.n;S.basis='seats'}update();return}
+});
+$('n').addEventListener('input',e=>{S.n=+e.target.value;update()});
+[0,1,2].forEach(i=>$('w'+i).addEventListener('input',e=>{setW(i,+e.target.value);update()}));
+$('alpha').addEventListener('input',e=>{S.alpha=+e.target.value/100;update()});
+$('lock').addEventListener('change',e=>{S.lock=e.target.checked;if(S.lock){const t=sum(S.w);S.w=t>0?S.w.map(w=>w/t*100):[0,100,0]}update()});
+$('floor').addEventListener('change',e=>{S.floor=e.target.checked;update()});
+$('method').addEventListener('change',e=>{S.method=e.target.value;update()});
+$('adv').addEventListener('toggle',()=>{if(S.adv!==$('adv').open){S.adv=$('adv').open;save()}});
+$('nNum').addEventListener('change',e=>{const v=Math.round(+e.target.value);S.n=Math.min(1000,Math.max(543,isFinite(v)&&v?v:S.n));e.target.value=S.n;update()});
+$('mine').innerHTML='<option value="">All states</option>'+R.map((r,i)=>[r.name,i]).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,i])=>`<option value="${i}">${esc(n)}</option>`).join('');
+$('mine').addEventListener('change',e=>{S.mine=e.target.value;update()});
+$('bars').addEventListener('click',e=>{const r=e.target.closest('.crow');if(r){S.mine=S.mine===r.dataset.i?'':r.dataset.i;update()}});
+$('reset').addEventListener('click',()=>{S=JSON.parse(JSON.stringify(DEF));$('q').value='';$('reg').value='';update()});
+$('q').addEventListener('input',()=>renderTable());
+$('reg').addEventListener('change',()=>renderTable());
+
+/* ---------- hemicycle ---------- */
+const hemiCache={};
+function layout(N){
+  if(hemiCache[N])return hemiCache[N];
+  const r0=.36, k=2*(1-r0)/(Math.PI*(1+r0)), rows=Math.max(4,Math.round((1+Math.sqrt(1+4*k*N))/2));
+  const radii=[...Array(rows)].map((_,j)=>r0+(1-r0)*j/(rows-1)), sr=sum(radii);
+  const raw=radii.map(r=>N*r/sr), cnt=raw.map(Math.floor);
+  const ord=raw.map((_,j)=>j).sort((a,b)=>(raw[b]-cnt[b])-(raw[a]-cnt[a]));
+  for(let j=0;j<N-sum(cnt);j++)cnt[ord[j]]++;
+  const pts=[];
+  radii.forEach((r,j)=>{const c=cnt[j];for(let s=0;s<c;s++){const t=c===1?Math.PI/2:Math.PI*(1-s/(c-1));pts.push({t,r})}});
+  pts.sort((a,b)=>b.t-a.t||b.r-a.r);
+  return hemiCache[N]={pts,rows,r0};
+}
+let last=null;
+function drawHemi(){
+  const svg=$('hemi'), W=svg.clientWidth, H=svg.clientHeight;
+  if(!W||!H||!last)return;
+  const {sim,N}=last, L=layout(N);
+  const order=R.map((_,i)=>i).sort((a,b)=>REG.indexOf(R[a].region)-REG.indexOf(R[b].region)||sim[b]-sim[a]);
+  const seatOwner=[];order.forEach(i=>{for(let k=0;k<sim[i];k++)seatOwner.push(i)});
+  const pad=6, gap0=(1-L.r0)/(L.rows-1);
+  let Rp=Math.min((W-2*pad)/(2+gap0),(H-2*pad)/(1+gap0/2));
+  const dr=Rp*gap0*.42, cx=W/2, cy=H-pad-dr;
+  let out='';
+  L.pts.forEach((p,k)=>{const i=seatOwner[k];out+=`<circle cx="${(cx+Math.cos(p.t)*p.r*Rp).toFixed(1)}" cy="${(cy-Math.sin(p.t)*p.r*Rp).toFixed(1)}" r="${dr.toFixed(2)}" class="g${REG.indexOf(R[i].region)}" data-i="${i}"/>`});
+  const inner=L.r0*Rp, big=Math.max(20,Math.min(56,inner*.55));
+  out+=`<text x="${cx}" y="${cy-big*.55}" text-anchor="middle" font-size="${big.toFixed(0)}" font-weight="800">${N}</text>`;
+  out+=`<text x="${cx}" y="${cy-4}" text-anchor="middle" font-size="${W<520?13:14}" fill-opacity=".8">majority ${Math.floor(N/2)+1}</text>`;
+  svg.innerHTML=out;
+  const me=S.mine;svg.classList.toggle('sel',me!=='');
+  if(me!=='')svg.querySelectorAll(`[data-i="${me}"]`).forEach(c=>c.classList.add('me'));
+  const byReg=REG.map(g=>[g,sum(sim.filter((_,i)=>R[i].region===g))]);
+  svg.setAttribute('aria-label',`Chamber of ${N} seats by region: `+byReg.map(([g,v])=>`${g} ${v}`).join(', '));
+}
+const hemiRO=new ResizeObserver(()=>drawHemi());hemiRO.observe($('hemiBox'));
+
+/* ---------- tooltip ---------- */
+const tip=$('tip');
+function showTip(i,x,y){
+  if(!last)return;const r=R[i],s=last.sim[i];
+  tip.innerHTML=`<b>${esc(r.name)}</b><br>Simulated <b>${s}</b> · current ${r.cur} (${sg(s-r.cur)})<br>Equal growth ${last.fz[i]} · Bill ${r.bill}<br>${fM(last.P[i]/s)} ${adultMode()?'adults':'people'} per MP`;
+  tip.classList.add('on');
+  const tw=tip.offsetWidth, th=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(innerWidth-tw-8,x+14))+'px';
+  tip.style.top=Math.max(8,y-th-12)+'px';
+}
+function hideTip(){tip.classList.remove('on');const s=$('hemi');s.classList.remove('hl');s.querySelectorAll('.on').forEach(c=>c.classList.remove('on'))}
+$('hemi').addEventListener('pointermove',e=>{
+  const c=e.target.closest('circle');if(!c){hideTip();return}
+  const i=c.dataset.i, s=$('hemi');
+  if(s.dataset.cur!==i){s.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));s.querySelectorAll(`[data-i="${i}"]`).forEach(x=>x.classList.add('on'));s.dataset.cur=i}
+  s.classList.add('hl');showTip(+i,e.clientX,e.clientY);
+});
+$('hemi').addEventListener('pointerleave',()=>{hideTip();$('hemi').dataset.cur=''});
+$('bars').addEventListener('pointermove',e=>{const r=e.target.closest('.crow');if(r)showTip(+r.dataset.i,e.clientX,e.clientY);else hideTip()});
+$('bars').addEventListener('pointerleave',hideTip);
+$('bars').addEventListener('focusin',e=>{const r=e.target.closest('.crow');if(r){const b=r.getBoundingClientRect();showTip(+r.dataset.i,b.left+b.width/2,b.top)}});
+$('bars').addEventListener('focusout',hideTip);
+$('bars').addEventListener('keydown',e=>{const r=e.target.closest('.crow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();S.mine=S.mine===r.dataset.i?'':r.dataset.i;update();const n=$('bars').querySelector(`[data-i="${r.dataset.i}"]`);if(n)n.focus()}});
+
+/* ---------- render ---------- */
+function renderKpis(){
+  const {sim,P,N,fz}=last, cur=R.map(r=>r.cur);
+  const s=groupShare(sim,SOUTH), s0=groupShare(cur,SOUTH), h=groupShare(sim,HEART), h0=groupShare(cur,HEART);
+  const ppm=sum(P)/N, ppm0=sum(P)/543, v=vdi(sim,P), v0=vdi(cur,P);
+  const pp=(a,b)=>sg((a-b)*100,1)+' pts';
+  $('kpis').innerHTML=[
+    ['5 southern states'+hq('kSouth'),pct(s/N),`${s} seats · <b>${pp(s/N,s0/543)}</b> vs today`],
+    ['Hindi heartland’s share'+hq('kHeart'),pct(h/N),`${h} seats · <b>${pp(h/N,h0/543)}</b> vs today`],
+    [(adultMode()?'Adults per MP':'People per MP')+hq('kPpm'),fM(ppm),`${CENSUS[S.census]} · <b>${fM(ppm0)}</b> at 543`],
+    ['Vote inequality'+hq('kVdi'),v.v.toFixed(2)+'×',`${esc(v.hi)} ÷ ${esc(v.lo)} · <b>${v0.v.toFixed(2)}×</b> today`]
+  ].map(([l,val,d])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${val}</div><div class="d">${d}</div></div>`).join('');
+  $('sumbar').innerHTML=`<span><b>${N}</b> seats</span><span>South <b>${pct(s/N)}</b></span><span>Heartland <b>${pct(h/N)}</b></span><span>Inequality <b>${v.v.toFixed(2)}×</b></span>`;
+  const d=R.map((r,i)=>sim[i]-fz[i]);
+  const gi=d.indexOf(Math.max(...d)), li=d.indexOf(Math.min(...d));
+  let f=`At ${N} seats, this formula gives the five southern states <b>${s} seats (${pct(s/N)})</b>, against ${pct(s0/543)} today; the Hindi heartland holds <b>${pct(h/N)}</b>. `;
+  const gr=Math.round((N/543-1)*100);
+  f+=d[gi]===0&&d[li]===0?(N===543?'Every state keeps exactly today’s seats.':`Every state gets exactly what it would if all states grew by the same ${gr}%.`):`Compared with every state growing by the same ${gr}%, ${esc(R[gi].name)} gains most (${sg(d[gi])}) and ${esc(R[li].name)} loses most (${sg(d[li])}).`;
+  $('finding').innerHTML=f;
+}
+function renderChamber(){
+  const {sim,fz,N,losers}=last, cur=R.map(r=>r.cur);
+  const moved=sum(sim.map((s,i)=>Math.max(0,s-fz[i])));
+  $('chTitle').textContent=`Simulated chamber, ${N} seats`;
+  $('chSub').innerHTML=`${S.model==='inc'?'No-loss · ':''}${METHOD[S.model==='inc'&&S.method==='hh'?'web':S.method]} rounding · ${moved} seat${moved===1?'':'s'} move vs equal growth${hq('moved')}`;
+  $('legend').innerHTML=REG.map((g,k)=>{const a=sum(sim.filter((_,i)=>R[i].region===g)),b=sum(cur.filter((_,i)=>R[i].region===g));return `<li><i style="background:var(--r${k})"></i><span>${esc(g)}</span><b>${a}</b><em>${pct(a/N)} (${sg((a/N-b/543)*100,1)} pts)</em></li>`}).join('');
+  const sr=sum(sim.filter((_,i)=>R[i].region==='South'));
+  $('legcap').textContent=`Regions include union territories, so the South region (${sr}) is not the same as the 5 southern states (${groupShare(sim,SOUTH)}).`;
+  if(S.mine!==''){const i=+S.mine,r=R[i],sv=sim[i];
+    $('mineCard').innerHTML=`<b>${esc(r.name)}</b> gets <b>${sv} seats</b> with these settings: ${sg(sv-r.cur)} compared with ${r.cur} today. Equal growth would give ${fz[i]} (${sg(sv-fz[i])} for your formula). Each MP would represent ${fM(last.P[i]/sv)} ${adultMode()?'adults':'people'}.`;
+  }else $('mineCard').innerHTML='';
+  const m=[];
+  if(N===824){const k=R.filter((r,i)=>sim[i]===r.bill).length;if(k===36)m.push(['ok','Matches the Bill’s published schedule for all 36 states and UTs.']);else if(S.w[1]/(sum(S.w)||1)>.99&&S.model==='pool')m.push(['info',`Matches the Bill’s schedule for ${k} of 36 rows; the Bill uses current seats and divisor rounding.`])}
+  if(losers.length)m.push(['warn',`Alabama paradox: going from ${N-1} to ${N} seats takes a seat from ${losers.join(', ')}. Huntington–Hill and Webster never do this.`]);
+  if(N>850)m.push(['warn','More seats than the 850-seat cap in the 2026 amendment: hypothetical.']);
+  if(!S.lock&&Math.round(sum(S.w))!==100)m.push(['info',`Weights sum to ${Math.round(sum(S.w))}%; the engine scales them to 100%.`]);
+  if(S.model==='inc'&&S.method==='hh')m.push(['info','Huntington–Hill would hand every entity one new seat first, so new seats are rounded with Webster in this model.']);
+  if(S.alpha<1&&S.w[0]>0)m.push(['info',`Degressive: the population term uses population^${S.alpha.toFixed(2)}, which flattens large states’ gains.`]);
+  if(adultMode()&&S.w[0]>0)m.push(['info','w₁ counts adults (18+) from Census 2011 C-13, so each MP represents an equal number of adults rather than residents.']);
+  if(S.census==='p26'&&S.w[0]>0)m.push(['info','2026 figures are rounded projections; check the data notes below.']);
+  if(S.method==='ham'&&S.w[1]>0&&S.basis==='seats'&&N===824)m.push(['info','Hamilton rounds differently from the Bill’s ⌈1.5×⌉ rule; switch to a divisor method to reproduce it.']);
+  $('msgs').innerHTML=m.map(([c,t])=>`<div class="msg ${c}">${esc(t)}</div>`).join('');
+  drawHemi();
+}
+function renderBars(){
+  const {sim,fz}=last, idx=R.map((_,i)=>i), d=i=>sim[i]-fz[i];
+  let groups;
+  if(S.view==='ns'){
+    const pick=c=>idx.filter(i=>c.includes(R[i].code)).sort((a,b)=>sim[b]-sim[a]);
+    groups=[['Hindi heartland, largest six',pick(['UP','BR','MP','RJ','JH','HR'])],['South',pick(SOUTH)]];
+  }else if(S.view==='mov'){
+    groups=[['',idx.sort((a,b)=>Math.abs(d(b))-Math.abs(d(a))||sim[b]-sim[a]).slice(0,12).sort((a,b)=>d(b)-d(a))]];
+  }else groups=[['',idx.sort((a,b)=>sim[b]-sim[a]).slice(0,12)]];
+  const all=groups.flatMap(g=>g[1]), mx=Math.max(...all.map(i=>Math.max(sim[i],fz[i],R[i].cur)));
+  const w=v=>(v/mx*86).toFixed(2)+'%';
+  $('bars').innerHTML=groups.map(([t,ids])=>(t?`<div class="cgrp">${esc(t)}</div>`:'')+ids.map(i=>{const r=R[i];return `<div class="crow${String(i)===S.mine?' me':''}" data-i="${i}" tabindex="0" aria-label="${esc(r.name)}: today ${r.cur}, equal growth ${fz[i]}, your formula ${sim[i]}"><div class="cl"><span class="full">${esc(r.name)}</span><span class="short">${r.code}</span></div><div class="cb"><i style="width:${w(r.cur)};background:var(--bcur)"></i><i style="width:${w(fz[i])};background:var(--bfrz)"></i><i class="sim" style="width:${w(sim[i])};background:var(--bsim)"><b>${sim[i]}</b></i></div><div class="cd ${cls(d(i))}">${sg(d(i))}</div></div>`}).join('')).join('');
+  $('keyN').textContent=last.N;
+}
+const COLS=[['name','State / UT'],['region','Region'],['cur','Today',1],['bill','Bill 2026',1],['fz','Equal growth',1],['sim','Your formula',1],['dc','vs today',1],['df','vs equal growth',1],['pop','Population',1],['ppm','People / MP',1],['sh','Share',1]];
+function rows(){
+  const {sim,fz,P,N}=last;
+  return R.map((r,i)=>({i,name:r.name,code:r.code,region:r.region,cur:r.cur,bill:r.bill,fz:fz[i],sim:sim[i],dc:sim[i]-r.cur,df:sim[i]-fz[i],pop:P[i],ppm:P[i]/sim[i],sh:sim[i]/N}));
+}
+function renderTable(){
+  if(!last)return;
+  const q=$('q').value.trim().toLowerCase(), g=$('reg').value, {k,d}=S.sort;
+  let rs=rows().filter(r=>(!g||r.region===g)&&(!q||r.name.toLowerCase().includes(q)||r.code.toLowerCase()===q||r.code.toLowerCase().startsWith(q)));
+  rs.sort((a,b)=>(typeof a[k]==='string'?a[k].localeCompare(b[k]):a[k]-b[k])*d);
+  const t=$('tbl');
+  t.tHead.innerHTML='<tr>'+COLS.map(([c,l,n])=>`<th class="${n?'n':''}" aria-sort="${c===k?(d>0?'ascending':'descending'):'none'}"><button type="button" data-sort="${c}" data-h="c_${c}">${adultMode()&&c==='pop'?'Adults 18+':adultMode()&&c==='ppm'?'Adults / MP':l}</button></th>`).join('')+'</tr>';
+  const cell=(r,c)=>{switch(c){case'name':return `${esc(r.name)}<span class="code">${r.code}</span>`;case'region':return esc(r.region);case'dc':case'df':return `<span class="${cls(r[c])}">${sg(r[c])}</span>`;case'pop':case'ppm':return fM(r[c]);case'sh':return pct(r[c],2);default:return fmt(r[c])}};
+  t.tBodies[0].innerHTML=rs.length?rs.map(r=>'<tr>'+COLS.map(([c,,n])=>`<td class="${n?'n':''}">${cell(r,c)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="11">No state or UT matches “${esc(q)}”${g?' in '+esc(g):''}.</td></tr>`;
+  const s=f=>sum(rs.map(r=>r[f]));
+  const tot={cur:s('cur'),bill:s('bill'),fz:s('fz'),sim:s('sim'),dc:s('dc'),df:s('df'),pop:s('pop')};
+  t.tFoot.innerHTML=rs.length?`<tr><td>${rs.length===36?'Total':'Subtotal'} (${rs.length} of 36)</td><td></td>${['cur','bill','fz','sim'].map(f=>`<td class="n">${fmt(tot[f])}</td>`).join('')}<td class="n ${cls(tot.dc)}">${sg(tot.dc)}</td><td class="n ${cls(tot.df)}">${sg(tot.df)}</td><td class="n">${fM(tot.pop)}</td><td class="n">${fM(tot.pop/tot.sim)}</td><td class="n">${pct(tot.sim/last.N,2)}</td></tr>`:'';
+}
+$('tbl').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;const c=b.dataset.sort;S.sort=S.sort.k===c?{k:c,d:-S.sort.d}:{k:c,d:typeof rows()[0][c]==='string'?1:-1};save();renderTable();t_focus(c)});
+function t_focus(c){const b=document.querySelector(`[data-sort="${c}"]`);if(b)b.focus()}
+
+/* ---------- export ---------- */
+function csv(){
+  const tag=[S.n,...S.w.map(w=>Math.round(w/(sum(S.w)||1)*100))];
+  const head=['state_ut','code','region','seats_current_543','seats_bill_2026_824','seats_freeze_N','seats_simulated','change_vs_current','change_vs_freeze',{p01:'population_2001',p11:'population_2011',p26:'population_2026_projected',a11:'adults18_2011'}[S.census],'population_per_mp','seat_share_pct','house_size','w1_population','w2_frozen','w3_fertility','w2_basis','census','tfr_series','method','small_state_floor','seat_model','pop_exponent'];
+  const lines=rows().sort((a,b)=>b.sim-a.sim||a.name.localeCompare(b.name)).map(r=>[`"${r.name}"`,r.code,`"${r.region}"`,r.cur,r.bill,r.fz,r.sim,r.dc,r.df,r.pop,Math.round(r.ppm),(r.sh*100).toFixed(3),...tag,S.basis==='seats'?'current_seats':'pop_1971',CENSUS[S.census],TFR[S.tfr][0],METHOD[S.method],S.floor,S.model==='inc'?'no_loss_increment':'pooled',S.alpha].join(','));
+  return {name:`lok-sabha-sim_N${tag[0]}_w${tag[1]}-${tag[2]}-${tag[3]}_${S.census}_${S.method}${S.model==='inc'?'_noloss':''}${S.alpha<1?'_a'+S.alpha:''}.csv`,data:[head.join(','),...lines].join('\n')+'\n'};
+}
+const st=m=>{$('st').textContent=m;clearTimeout(st.t);st.t=setTimeout(()=>$('st').textContent='',4000)};
+let downloads=null;
+if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d;$('dl').hidden=!d}).catch(()=>{})}else{$('dl').hidden=false}
+$('dl').addEventListener('click',async()=>{
+  const f=csv();
+  if(downloads){try{await downloads.save({filename:f.name,data:f.data});st('Saved '+f.name)}catch(e){st(e&&e.code==='declined'?'Download cancelled.':'Download unavailable here: use Copy CSV.')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([f.data],{type:'text/csv'}));a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);st('Downloaded '+f.name);
+});
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv().data);st('Copied 36 rows with parameters.')}catch(e){st('Clipboard blocked by the browser.')}});
+
+/* ---------- plain-language help ---------- */
+const hb=$('help');let hel=null;
+function hshow(el){
+  const h=HELP[el.dataset.h];if(!h)return;
+  hb.innerHTML=`<b>${esc(h[0])}</b>${esc(h[1])}`;hb.classList.add('on');
+  if(hel&&hel!==el)hel.removeAttribute('aria-expanded');
+  hel=el;el.setAttribute('aria-describedby','help');if(el.classList.contains('hq'))el.setAttribute('aria-expanded','true');
+  const r=el.getBoundingClientRect(),w=hb.offsetWidth,ht=hb.offsetHeight;
+  hb.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';
+  hb.style.top=(r.bottom+8+ht<innerHeight-8?r.bottom+8:Math.max(8,r.top-ht-8))+'px';
+}
+function hhide(){hb.classList.remove('on');if(hel){hel.removeAttribute('aria-describedby');hel.removeAttribute('aria-expanded')}hel=null}
+document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const el=e.target.closest('[data-h]');if(el){if(el!==hel)hshow(el)}else if(hel)hhide()});
+document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('.hq'))hhide()});
+document.addEventListener('focusin',e=>{const el=e.target.closest('[data-h]');if(el)hshow(el);else hhide()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hhide()});
+addEventListener('scroll',()=>{if(hel)hhide()},{passive:true});
+document.addEventListener('click',e=>{const b=e.target.closest('.hq');if(b){e.preventDefault();hshow(b)}},true);
+
+/* ---------- loop ---------- */
+let raf=0;
+function update(){syncControls();save();cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{last=compute();renderKpis();renderChamber();renderBars();renderTable()})}
+update();
+}
+</script>
+</body>
+</html>
